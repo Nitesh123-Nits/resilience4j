@@ -25,8 +25,10 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -531,4 +533,64 @@ class AtomicRateLimiterTest {
         then(rateLimiter.getMetrics().getNumberOfWaitingThreads()).isZero();
     }
 
+    @Test
+    void drainPermissionsOfNewCycleWhenNoneWereLeftInPreviousCycle() {
+        AtomicLong nanoTime = new AtomicLong();
+        AtomicRateLimiter limiter = rateLimiterWithClock(10, Duration.ZERO, nanoTime);
+        limiter.acquirePermission(10);
+        nanoTime.addAndGet(CYCLE_IN_NANOS);
+
+        limiter.drainPermissions();
+
+        then(limiter.getMetrics().getAvailablePermissions()).isZero();
+        then(limiter.acquirePermission()).isFalse();
+    }
+
+    @Test
+    void drainAllPermissionsOfNewCycleWhenSomeWereLeftInPreviousCycle() {
+        AtomicLong nanoTime = new AtomicLong();
+        AtomicRateLimiter limiter = rateLimiterWithClock(10, Duration.ZERO, nanoTime);
+        limiter.acquirePermission(7);
+        nanoTime.addAndGet(CYCLE_IN_NANOS);
+
+        limiter.drainPermissions();
+
+        then(limiter.getMetrics().getAvailablePermissions()).isZero();
+        then(limiter.acquirePermission()).isFalse();
+    }
+
+    @Test
+    void drainPermissionsKeepsReservationsOfFollowingCycles() {
+        AtomicLong nanoTime = new AtomicLong();
+        AtomicRateLimiter limiter = rateLimiterWithClock(10, Duration.ofNanos(CYCLE_IN_NANOS), nanoTime);
+        limiter.reservePermission(10);
+        limiter.reservePermission(4);
+
+        limiter.drainPermissions();
+
+        then(limiter.getMetrics().getAvailablePermissions()).isEqualTo(-4);
+    }
+
+    @Test
+    void drainedEventContainsNumberOfDrainedPermissions() {
+        AtomicLong nanoTime = new AtomicLong();
+        AtomicRateLimiter limiter = rateLimiterWithClock(10, Duration.ZERO, nanoTime);
+        List<Integer> drainedPermits = new ArrayList<>();
+        limiter.getEventPublisher().onEvent(event -> drainedPermits.add(event.getNumberOfPermits()));
+
+        limiter.drainPermissions();
+        limiter.drainPermissions();
+
+        then(drainedPermits).containsExactly(10, 0);
+    }
+
+    private static AtomicRateLimiter rateLimiterWithClock(int limitForPeriod, Duration timeoutDuration,
+        AtomicLong nanoTime) {
+        RateLimiterConfig rateLimiterConfig = RateLimiterConfig.custom()
+            .limitForPeriod(limitForPeriod)
+            .limitRefreshPeriod(Duration.ofNanos(CYCLE_IN_NANOS))
+            .timeoutDuration(timeoutDuration)
+            .build();
+        return new AtomicRateLimiter(LIMITER_NAME, rateLimiterConfig, nanoTime::get);
+    }
 }

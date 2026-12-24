@@ -161,12 +161,18 @@ public class AtomicRateLimiter implements RateLimiter {
     public void drainPermissions() {
         AtomicRateLimiter.State prev;
         AtomicRateLimiter.State next;
+        int drainedPermissions;
         do {
             prev = state.get();
-            next = calculateNextState(prev.activePermissions, 0, prev);
+            // the previous state may belong to an older cycle, so refresh it before draining
+            State current = calculateNextState(0, 0, prev);
+            // permissions are negative if some of the following cycles are already reserved
+            drainedPermissions = Math.max(current.activePermissions, 0);
+            next = new State(current.config, current.activeCycle,
+                current.activePermissions - drainedPermissions, current.nanosToWait);
         } while (!compareAndSet(prev, next));
         if (eventProcessor.hasConsumers()) {
-            eventProcessor.consumeEvent(new RateLimiterOnDrainedEvent(name, Math.min(prev.activePermissions, 0)));
+            eventProcessor.consumeEvent(new RateLimiterOnDrainedEvent(name, drainedPermissions));
         }
     }
 
