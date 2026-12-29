@@ -76,4 +76,19 @@ class CircularFifoBufferTest {
         assertThat(exceptionBuffer.take().get()).isInstanceOf(IOException.class);
         assertThat(exceptionBuffer.take()).isEmpty();
     }
+
+    @Test
+    void shouldStreamSnapshotWhenElementsAreAddedWhileStreaming() {
+        CircularFifoBuffer<Integer> buffer = new ConcurrentCircularFifoBuffer<>(3);
+        buffer.add(1);
+        buffer.add(2);
+        buffer.add(3);
+
+        List<Integer> streamed = buffer.toStream()
+            .peek(element -> buffer.add(element + 3))
+            .toList();
+
+        assertThat(streamed).containsExactly(1, 2, 3);
+        assertThat(buffer.toList()).containsExactly(4, 5, 6);
+    }
 }

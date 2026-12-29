@@ -58,7 +58,8 @@ public interface CircularFifoBuffer<T> {
     List<T> toList();
 
     /**
-     * Returns a stream of the elements in this {@link CircularFifoBuffer}.
+     * Returns a stream of the elements in this {@link CircularFifoBuffer}. The stream is backed by
+     * a snapshot, so later changes to the buffer do not affect it.
      *
      * @return a stream of the elements in this {@link CircularFifoBuffer}
      */

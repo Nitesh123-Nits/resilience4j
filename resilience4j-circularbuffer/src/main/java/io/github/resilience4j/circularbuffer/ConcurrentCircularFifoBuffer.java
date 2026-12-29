@@ -79,7 +79,7 @@ public class ConcurrentCircularFifoBuffer<T> implements CircularFifoBuffer<T> {
      */
     @Override
     public Stream<T> toStream() {
-        return queue.stream();
+        return toList().stream();
     }
 
     /**
